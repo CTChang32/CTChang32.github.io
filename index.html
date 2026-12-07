@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0f11">
+<title>手機相機測試</title>
+<style>
+/* VOICE: 冷靜、工具感，像相機 App 的工程測試模式
+   IDEA: 上半部是取景器，下半部是控制台
+   PICTURE: 即時相機畫面本身
+   COLOUR/TYPE: 近黑底、白字、相機黃色強調；系統字體
+   LAYOUT: 手機上取景器固定在頂部，控制項在下方捲動；寬螢幕左右並排 */
+:root{--bg:#0d0f11;--panel:#15181c;--line:#2a3037;--ink:#eef1f4;--mute:#9aa3ad;--acc:#ffcc33;--bad:#ff6a5f;--ok:#56d394}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;-webkit-text-size-adjust:100%}
+button,select,input{font:inherit;color:inherit}
+h2{font-size:15px;font-weight:600;margin:0}
+.note{color:var(--mute);font-size:14px;margin:8px 0 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+
+<style>
+#stage{position:sticky;top:0;z-index:2;height:52vh;height:52svh;background:#000;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+#stage video{width:100%;height:100%;object-fit:contain;display:block;transform-origin:center;transition:transform .08s linear;opacity:0}
+#stage.on video{opacity:1}
+#empty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;color:var(--mute);text-align:center;padding:20px}
+#stage.on #empty{display:none}
+#hud{position:absolute;top:max(10px,env(safe-area-inset-top));left:10px;display:none;gap:6px}
+#stage.on #hud{display:flex}
+#hud span{background:rgba(0,0,0,.6);border-radius:8px;padding:3px 9px;font-size:14px;font-variant-numeric:tabular-nums}
+#zbadge{color:var(--acc);font-weight:600}
+#shutter{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:68px;height:68px;border-radius:50%;border:4px solid #fff;background:rgba(255,255,255,.25);display:none;cursor:pointer}
+#shutter::after{content:"";position:absolute;inset:5px;border-radius:50%;background:#fff}
+#shutter:active::after{inset:8px}
+#stage.on #shutter{display:block}
+#stage.flash::before{content:"";position:absolute;inset:0;background:#fff;z-index:3;animation:fl .25s ease-out forwards}
+@keyframes fl{from{opacity:.85}to{opacity:0}}
+</style>
+<div id="stage">
+  <video id="v" autoplay playsinline muted></video>
+  <div id="empty">
+    <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h2l1.5-2h6L16.5 6h2A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.6"/></svg>
+    <div>按下「開啟相機」並允許權限</div>
+  </div>
+  <div id="hud"><span id="zbadge">1.0×</span><span id="rnow"></span></div>
+  <button id="shutter" aria-label="拍照"></button>
+</div>
+
+<style>
+.panel{padding:16px max(16px,env(safe-area-inset-left)) calc(24px + env(safe-area-inset-bottom))}
+.panel section,.panel details{border-top:1px solid var(--line);padding:16px 0}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.btn,button.btn{min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--panel);cursor:pointer;display:inline-flex;align-items:center;text-decoration:none;color:var(--ink)}
+.btn.primary{background:var(--acc);color:#141414;border-color:var(--acc);font-weight:600}
+.btn:disabled{opacity:.4;cursor:default}
+.btn:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0 16px}
+.grid2 label,.row label{font-size:14px;color:var(--mute);display:grid;gap:4px}
+select{min-height:44px;width:100%;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-size:16px}
+input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+.h{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.tag{font-size:13px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--mute)}
+.tag.ok{color:var(--ok);border-color:var(--ok)}
+.zoomline{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;margin-top:10px;font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
+#zval{font-size:34px;font-weight:600;color:var(--acc);font-variant-numeric:tabular-nums;line-height:1.1;margin-top:6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chips button{min-width:56px;min-height:40px;border-radius:999px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-variant-numeric:tabular-nums}
+.chips button.cur{border-color:var(--acc);color:var(--acc)}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+.switch input{width:24px;height:24px;accent-color:var(--acc)}
+.row{display:grid;gap:4px;margin-top:12px}
+.row .rv{display:grid;grid-template-columns:minmax(0,1fr) 5.5em;gap:10px;align-items:center}
+.row output{text-align:right;font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#photo{display:block;max-width:100%;max-height:50vh;border-radius:10px;margin:10px 0;background:#000}
+.warn{background:#3a1512;border-left:3px solid var(--bad);padding:10px 12px;border-radius:8px;margin-bottom:14px;font-size:15px}
+summary{cursor:pointer;min-height:32px;font-weight:600;font-size:15px}
+h3{font-size:14px;color:var(--mute);font-weight:600;margin:14px 0 4px}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:13px;overflow-x:auto;margin:0;max-height:300px}
+#log{list-style:none;padding:0;margin:8px 0 0;font-size:13px;color:var(--mute);max-height:220px;overflow:auto}
+#log li{padding:4px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#log li.bad{color:var(--bad)}
+#log li.ok{color:var(--ok)}
+@media(min-width:900px){
+  #app{display:grid;grid-template-columns:minmax(0,1fr) 420px;height:100vh;height:100svh}
+  #stage{height:100vh;height:100svh}
+  .panel{height:100vh;height:100svh;overflow:auto;border-left:1px solid var(--line)}
+}
+</style>
+<main class="panel">
+  <div id="warn" class="warn" hidden></div>
+  <div class="bar">
+    <button id="go" class="btn primary">開啟相機</button>
+    <button id="stop" class="btn" disabled>停止</button>
+  </div>
+  <div class="grid2">
+    <label>鏡頭<select id="cam"><option value="">自動（後鏡頭）</option></select></label>
+    <label>解析度<select id="res">
+      <option value="hd">1280×720</option>
+      <option value="fhd" selected>1920×1080</option>
+      <option value="uhd">3840×2160</option>
+    </select></label>
+  </div>
+
+  <section>
+    <div class="h"><h2>縮放</h2><span id="zmode" class="tag">尚未開啟</span></div>
+    <div id="zval">1.0×</div>
+    <div class="zoomline"><span id="zmin">1×</span><input type="range" id="zoom" min="1" max="8" step="0.1" value="1" disabled aria-label="縮放倍率"><span id="zmax">8×</span></div>
+    <div id="presets" class="chips"></div>
+    <p class="note">也可以在畫面上用兩指縮放。</p>
+  </section>
+
+  <section id="torchSec" hidden>
+    <label class="switch"><span>閃光燈／手電筒</span><input type="checkbox" id="torch"></label>
+  </section>
+
+  <section>
+    <h2>進階設定</h2>
+    <div id="adv"><p class="note">開啟相機後，這裡會依裝置支援的項目自動產生控制項（對焦、曝光、白平衡等）。</p></div>
+  </section>
+
+  <section id="photoSec" hidden>
+    <h2>照片</h2>
+    <img id="photo" alt="剛拍的照片">
+    <div class="bar"><a id="dl" class="btn" download>下載照片</a><span id="pinfo" class="note" style="margin:0"></span></div>
+  </section>
+
+  <details>
+    <summary>偵錯資訊</summary>
+    <h3>瀏覽器支援的 constraints</h3><pre id="jSup">—</pre>
+    <h3>getCapabilities()</h3><pre id="jCaps">—</pre>
+    <h3>getSettings()</h3><pre id="jSet">—</pre>
+  </details>
+
+  <section>
+    <h2>紀錄</h2>
+    <ul id="log"></ul>
+  </section>
+</main>
+</div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const v = $('v'), zr = $('zoom'), stage = $('stage');
+const RES = { hd: [1280, 720], fhd: [1920, 1080], uhd: [3840, 2160] };
+const SKIP = new Set(['width','height','aspectRatio','frameRate','deviceId','groupId','facingMode','resizeMode','zoom','torch','backgroundBlur','faceFraming','eyeGazeCorrection']);
+const NAMES = {
+  focusMode:'對焦模式', focusDistance:'對焦距離', exposureMode:'曝光模式', exposureCompensation:'曝光補償',
+  exposureTime:'曝光時間', iso:'ISO', whiteBalanceMode:'白平衡模式', colorTemperature:'色溫 (K)',
+  brightness:'亮度', contrast:'對比', saturation:'飽和度', sharpness:'銳利度', pan:'水平移動', tilt:'垂直移動'
+};
+// 調這些數值前，要先把對應的模式切成 manual
+const MANUAL = { focusDistance:'focusMode', exposureTime:'exposureMode', iso:'exposureMode', colorTemperature:'whiteBalanceMode' };
+
+let stream = null, track = null, caps = {}, native = false, dzoom = 1;
+
+const fmt = n => (Math.round(n * 10) / 10).toFixed(1);
+function say(msg, kind) {
+  const li = document.createElement('li');
+  li.textContent = new Date().toLocaleTimeString('zh-TW', { hour12: false }) + '　' + msg;
+  if (kind) li.className = kind;
+  $('log').prepend(li);
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// 環境檢查
+if (!window.isSecureContext) {
+  $('warn').hidden = false;
+  $('warn').textContent = '這個頁面不是用 HTTPS 開啟的，瀏覽器不會允許使用相機。請改用 https:// 網址開啟。';
+} else if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+  $('warn').hidden = false;
+  $('warn').textContent = '這個瀏覽器不支援 getUserMedia，無法使用相機。';
+}
+try {
+  const sup = navigator.mediaDevices.getSupportedConstraints();
+  $('jSup').textContent = Object.keys(sup).filter(k => sup[k]).join(', ');
+} catch (e) {}
+say('瀏覽器：' + navigator.userAgent);
+
+function stop() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; track = null;
+  v.srcObject = null;
+  stage.classList.remove('on');
+  $('stop').disabled = true;
+  zr.disabled = true;
+}
+
+async function start() {
+  stop();
+  const r = RES[$('res').value];
+  const video = { width: { ideal: r[0] }, height: { ideal: r[1] } };
+  const dev = $('cam').value;
+  if (dev) video.deviceId = { exact: dev }; else video.facingMode = { ideal: 'environment' };
+  $('go').disabled = true;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
+  } catch (e) {
+    say('開啟失敗：' + e.name + ' ' + e.message, 'bad');
+    if (e.name === 'NotAllowedError') say('相機權限被拒絕，請到瀏覽器的網站設定允許相機。', 'bad');
+    $('go').disabled = false;
+    return;
+  }
+  $('go').disabled = false;
+  $('go').textContent = '重新開啟';
+  $('stop').disabled = false;
+  v.srcObject = stream;
+  try { await v.play(); } catch (e) {}
+  track = stream.getVideoTracks()[0];
+  stage.classList.add('on');
+  say('已開啟：' + (track.label || '相機'), 'ok');
+  await listCams();
+  await sleep(400); // 部分 Android Chrome 要等一下才會回報完整的 capabilities
+  if (track) setup();
+}
+
+async function listCams() {
+  try {
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    const cur = track ? track.getSettings().deviceId : '';
+    const sel = $('cam'), keep = sel.value;
+    sel.innerHTML = '<option value="">自動（後鏡頭）</option>';
+    devs.forEach((d, i) => {
+      const o = document.createElement('option');
+      o.value = d.deviceId;
+      o.textContent = d.label || ('相機 ' + (i + 1));
+      sel.append(o);
+    });
+    sel.value = keep && devs.some(d => d.deviceId === keep) ? keep : '';
+    say('找到 ' + devs.length + ' 個鏡頭' + (cur ? '' : ''));
+  } catch (e) { say('列出鏡頭失敗：' + e.message, 'bad'); }
+}
+
+function setup() {
+  caps = track.getCapabilities ? track.getCapabilities() : {};
+  const s = track.getSettings();
+  native = !!(caps.zoom && caps.zoom.max > caps.zoom.min);
+  if (native) {
+    zr.min = caps.zoom.min; zr.max = caps.zoom.max; zr.step = caps.zoom.step || 0.1;
+    zr.value = s.zoom != null ? s.zoom : caps.zoom.min;
+    v.style.transform = ''; dzoom = 1;
+  } else {
+    zr.min = 1; zr.max = 8; zr.step = 0.1; zr.value = 1; dzoom = 1; v.style.transform = '';
+  }
+  zr.disabled = false;
+  $('zmode').textContent = native ? '原生縮放（鏡頭控制）' : '數位縮放（裝置沒提供 zoom）';
+  $('zmode').className = native ? 'tag ok' : 'tag';
+  $('zmin').textContent = fmt(+zr.min) + '×';
+  $('zmax').textContent = fmt(+zr.max) + '×';
+  say(native ? '支援原生 zoom：' + zr.min + '–' + zr.max : '沒有原生 zoom，改用數位縮放', native ? 'ok' : '');
+  buildPresets();
+  showZoom(+zr.value);
+
+  const tor = caps.torch === true || (Array.isArray(caps.torch) && caps.torch.includes(true));
+  $('torchSec').hidden = !tor;
+  $('torch').checked = !!s.torch;
+
+  buildAdvanced(s);
+  dump();
+}
+
+function showZoom(z) {
+  $('zbadge').textContent = fmt(z) + '×';
+  $('zval').textContent = fmt(z) + '×';
+  document.querySelectorAll('#presets button').forEach(b => b.classList.toggle('cur', Math.abs(+b.dataset.z - z) < 0.05));
+}
+
+function buildPresets() {
+  const lo = +zr.min, hi = +zr.max;
+  const vals = [...new Set([lo, 1, 2, 3, 5, 10, hi].filter(x => x >= lo && x <= hi).map(x => Math.round(x * 10) / 10))].sort((a, b) => a - b).slice(0, 6);
+  $('presets').innerHTML = vals.map(x => `<button type="button" data-z="${x}">${fmt(x)}×</button>`).join('');
+}
+
+// 縮放：連續拖動時只送出最新的值，避免 applyConstraints 排隊
+let zPending = null, zBusy = false;
+async function setZoom(z) {
+  z = Math.min(+zr.max, Math.max(+zr.min, z));
+  zr.value = z; showZoom(z);
+  if (!track) return;
+  if (!native) { dzoom = z; v.style.transform = z > 1 ? `scale(${z})` : ''; return; }
+  zPending = z;
+  if (zBusy) return;
+  zBusy = true;
+  while (zPending !== null) {
+    const t = zPending; zPending = null;
+    try { await track.applyConstraints({ advanced: [{ zoom: t }] }); }
+    catch (e) { say('zoom 套用失敗：' + e.message, 'bad'); }
+  }
+  zBusy = false;
+  dump();
+}
+
+async function apply(obj) {
+  if (!track) return;
+  try {
+    await track.applyConstraints({ advanced: [obj] });
+    say('已套用 ' + JSON.stringify(obj), 'ok');
+  } catch (e) {
+    say('套用失敗 ' + JSON.stringify(obj) + '：' + (e.name || '') + ' ' + e.message, 'bad');
+  }
+  syncControls();
+  dump();
+}
+
+function buildAdvanced(s) {
+  const box = $('adv');
+  box.innerHTML = '';
+  const keys = Object.keys(caps).filter(k => !SKIP.has(k));
+  let n = 0;
+  for (const k of keys) {
+    const c = caps[k], cur = s[k];
+    const row = document.createElement('div');
+    row.className = 'row';
+    const lab = document.createElement('label');
+    lab.textContent = NAMES[k] ? NAMES[k] + '（' + k + '）' : k;
+    lab.htmlFor = 'c-' + k;
+    row.append(lab);
+    if (Array.isArray(c) && c.length && typeof c[0] === 'string') {
+      const sel = document.createElement('select');
+      sel.id = 'c-' + k;
+      c.forEach(m => { const o = document.createElement('option'); o.value = m; o.textContent = m; sel.append(o); });
+      if (cur !== undefined) sel.value = cur;
+      sel.onchange = () => apply({ [k]: sel.value });
+      row.append(sel);
+    } else if (c && typeof c === 'object' && 'max' in c && 'min' in c) {
+      if (!(c.max > c.min)) continue;
+      const wrap = document.createElement('div'); wrap.className = 'rv';
+      const inp = document.createElement('input');
+      inp.type = 'range'; inp.id = 'c-' + k; inp.min = c.min; inp.max = c.max; inp.step = c.step || (c.max - c.min) / 100;
+      inp.value = cur != null ? cur : c.min;
+      const out = document.createElement('output');
+      out.textContent = Number(inp.value).toLocaleString('zh-TW', { maximumFractionDigits: 2 });
+      inp.oninput = () => { out.textContent = Number(inp.value).toLocaleString('zh-TW', { maximumFractionDigits: 2 }); };
+      inp.onchange = () => {
+        const o = { [k]: +inp.value };
+        const m = MANUAL[k];
+        if (m && Array.isArray(caps[m]) && caps[m].includes('manual')) o[m] = 'manual';
+        apply(o);
+      };
+      wrap.append(inp, out);
+      row.append(wrap);
+    } else if (typeof c === 'boolean' || (Array.isArray(c) && typeof c[0] === 'boolean')) {
+      const cb = document.createElement('input');
+      cb.type = 'checkbox'; cb.id = 'c-' + k; cb.checked = !!cur;
+      cb.style.cssText = 'width:24px;height:24px;accent-color:var(--acc)';
+      cb.onchange = () => apply({ [k]: cb.checked });
+      row.append(cb);
+    } else continue;
+    box.append(row);
+    n++;
+  }
+  if (!n) box.innerHTML = '<p class="note">這台裝置／瀏覽器沒有提供其他可調整的相機設定（iPhone 上很常見）。</p>';
+}
+
+function syncControls() {
+  if (!track) return;
+  const s = track.getSettings();
+  for (const k in s) {
+    const el = document.getElementById('c-' + k);
+    if (!el) continue;
+    if (el.type === 'checkbox') el.checked = !!s[k];
+    else {
+      el.value = s[k];
+      if (el.type === 'range' && el.nextElementSibling) el.nextElementSibling.textContent = Number(s[k]).toLocaleString('zh-TW', { maximumFractionDigits: 2 });
+    }
+  }
+}
+
+function dump() {
+  if (!track) return;
+  const s = track.getSettings();
+  $('jCaps').textContent = JSON.stringify(caps, null, 2);
+  $('jSet').textContent = JSON.stringify(s, null, 2);
+  $('rnow').textContent = (s.width || v.videoWidth) + '×' + (s.height || v.videoHeight);
+}
+
+async function shoot() {
+  if (!track) return;
+  stage.classList.remove('flash'); void stage.offsetWidth; stage.classList.add('flash');
+  let blob = null, how = '';
+  if ((native || dzoom === 1) && 'ImageCapture' in window) {
+    try { blob = await new ImageCapture(track).takePhoto(); how = 'ImageCapture.takePhoto()'; }
+    catch (e) { say('ImageCapture 失敗，改用畫面擷取：' + e.message); }
+  }
+  if (!blob) {
+    const w = v.videoWidth, h = v.videoHeight, z = native ? 1 : dzoom;
+    const sw = Math.round(w / z), sh = Math.round(h / z);
+    const c = document.createElement('canvas');
+    c.width = sw; c.height = sh;
+    c.getContext('2d').drawImage(v, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, sw, sh);
+    blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.92));
+    how = 'canvas 擷取畫面';
+  }
+  if (!blob) { say('拍照失敗', 'bad'); return; }
+  const url = URL.createObjectURL(blob);
+  const img = $('photo');
+  if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
+  img.dataset.url = url;
+  img.onload = () => {
+    $('pinfo').textContent = img.naturalWidth + '×' + img.naturalHeight + '・' + Math.round(blob.size / 1024) + ' KB・' + how;
+  };
+  img.src = url;
+  const d = new Date(), p = x => String(x).padStart(2, '0');
+  $('dl').href = url;
+  $('dl').download = `photo-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.jpg`;
+  $('photoSec').hidden = false;
+  say('已拍照（' + how + '）', 'ok');
+}
+
+// 兩指縮放
+let pinch = null;
+const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+stage.addEventListener('touchstart', e => {
+  if (e.touches.length === 2 && track) pinch = { d: dist(e.touches), z: +zr.value };
+}, { passive: true });
+stage.addEventListener('touchmove', e => {
+  if (pinch && e.touches.length === 2) { e.preventDefault(); setZoom(pinch.z * dist(e.touches) / pinch.d); }
+}, { passive: false });
+stage.addEventListener('touchend', e => { if (e.touches.length < 2) pinch = null; });
+
+$('go').onclick = start;
+$('stop').onclick = () => { stop(); say('已停止'); };
+$('cam').onchange = () => { if (track) start(); };
+$('res').onchange = () => { if (track) start(); };
+zr.oninput = () => setZoom(+zr.value);
+$('presets').onclick = e => { const b = e.target.closest('button'); if (b) setZoom(+b.dataset.z); };
+$('torch').onchange = () => apply({ torch: $('torch').checked });
+$('shutter').onclick = shoot;
+v.addEventListener('resize', dump);
+}
+</script>
+</body>
+</html>
